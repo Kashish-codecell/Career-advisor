@@ -66,7 +66,7 @@ st.markdown('<h1 class="main-title">🚀 Custom Timeline Career Architect</h1>',
 st.caption("Upload your profile, set your strategic preparation timeline, and generate custom upskilling blueprints instantly.")
 
 # -------------------------------------------------------------------------
-# 📂 UTILITY: EXTRACT TEXT FROM PDF
+# 📂 UTILITY: EXTRACT TEXT FROM PDF WITH VALIDATION CHECK
 # -------------------------------------------------------------------------
 def extract_text_from_pdf(uploaded_file):
     text = ""
@@ -76,7 +76,10 @@ def extract_text_from_pdf(uploaded_file):
             text += page.get_text()
     except Exception as e:
         st.error(f"Error parsing PDF file: {e}")
-    return text
+        return None
+    
+    # Return the clean text stripped of trailing whitespaces
+    return text.strip()
 
 # -------------------------------------------------------------------------
 # 🤖 UTILITY: CALL GEMINI API (SECURE BACKEND FETCH)
@@ -84,11 +87,10 @@ def extract_text_from_pdf(uploaded_file):
 def get_gemini_analysis(resume_text, job_description, timeline_plan):
     """Fetches API Key securely from environment secrets and calls Gemini AI."""
     try:
-        # SECURE UPDATE: Key is fetched behind the scenes from st.secrets
         api_key = st.secrets["GEMINI_API_KEY"]
         client = genai.Client(api_key=api_key)
         
-        has_jd = bool(job_description.strip())
+        has_jd = bool(job_description and job_description.strip())
         
         if has_jd:
             role_context = "analyze the user's resume against a targeted job description, identify specific keyword/skill gaps, and build a highly personalized preparation timeline."
@@ -132,7 +134,7 @@ def get_gemini_analysis(resume_text, job_description, timeline_plan):
         st.error(f"Gemini API Processing Error: {e}")
         return None
 
-# Clean Sidebar Panel (No input boxes required anymore)
+# Clean Sidebar Panel
 st.sidebar.header("🛠️ Architecture Hub")
 st.sidebar.info("Application backend verified. Core pipeline operations are fully cloud-encrypted.")
 st.sidebar.markdown("---")
@@ -172,16 +174,19 @@ if st.button("⚡ Generate Custom Timeline Analysis", use_container_width=True):
     if not uploaded_pdf:
         st.warning("Action Required: Please upload your resume credentials file (PDF format only) to initiate.")
     else:
-        is_ats_mode = bool(target_jd.strip())
-        spinner_msg = f"Compiling targeted {selected_plan} ATS roadmap..." if is_ats_mode else f"Architecting general {selected_plan} profile upskilling framework..."
+        # Step 1: Parse the uploaded document
+        extracted_resume = extract_text_from_pdf(uploaded_pdf)
         
-        st.toast("Beginning profile semantic data parse...", icon="📂")
-        
-        with st.spinner(spinner_msg):
-            extracted_resume = extract_text_from_pdf(uploaded_pdf)
+        # CRITICAL PROTECTION CHECK: If the text is empty or evaluated to false
+        if not extracted_resume:
+            st.error("❌ Process Terminated: The uploaded document appears to be empty or contains scanned image text that cannot be parsed. Please upload a valid textual resume document.")
+        else:
+            is_ats_mode = bool(target_jd and target_jd.strip())
+            spinner_msg = f"Compiling targeted {selected_plan} ATS roadmap..." if is_ats_mode else f"Architecting general {selected_plan} profile upskilling framework..."
             
-            if extracted_resume:
-                # API Key authentication handling happens transparently inside this backend call
+            st.toast("Beginning profile semantic data parse...", icon="📂")
+            
+            with st.spinner(spinner_msg):
                 raw_ai_output = get_gemini_analysis(extracted_resume, target_jd, selected_plan)
                 
                 if raw_ai_output:
